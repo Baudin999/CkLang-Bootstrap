@@ -34,14 +34,22 @@ record Room { width: u8, depth: u8 }
 // The floor a room covers, in square metres. Two sides of at most 255 cover at most 65025.
 fn floor(room: Room) -> Int = room.width::<Int> * room.depth::<Int>
 
-// Whether `rows` rooms like this one, one under the other, all have a floor. The call comes first, so each room waits for the next.
-fn rec<8> row(room: Room, rows: Int) -> Bool = if rows <= 0 { true } else { row(room, rows - 1) && floor(room) > 0 }
+// The floor space of a tower of `levels` rooms like this one, each level adding its floor to what lies below it.
+// Past a million square metres the count stays where it is, which keeps every sum inside an Int.
+fn rec<8> tower(room: Room, levels: Int) -> Int {
+    if levels <= 0 {
+        0
+    } else {
+        let below: Int = tower(room, levels - 1);
+        if below > 1000000 { below } else { below + floor(room) }
+    }
+}
 
 const hall: Room = Room { width: 2, depth: 5 };
 
-// The hall covers 10 square metres, and so does each room under it.
-// returns: 1
-fn main() -> Int = if row(hall, 3) { 1 } else { 0 }
+// A tower of 3 halls covers 3 * 10 square metres.
+// returns: 30
+fn main() -> Int = tower(hall, 3)
 ```
 
 and `narrow`, which the compiler refuses.
@@ -146,23 +154,24 @@ On the declaration of a function, or a call of it, the bar shows the function's 
 slot at its offset. Under it comes its call stack: the deepest chain of calls down from a call of the function, each
 function on it with the bytes its frames take on the stack, as one strip to scale and a table.
 
-```output 04-the-ide/rooms memory Main.ck:10:11
-fn row    32 bytes, align 8
+```output 04-the-ide/rooms memory Main.ck:11:11
+fn tower  32 bytes, align 8
 
-  @0        temporary  Int as i64    8  from Main.ck:10:77
-  @8        temporary  Bool          8  from Main.ck:10:77
-  @16       temporary  address       8  from Main.ck:10:100
-  @24       temporary  Int as i64    8  from Main.ck:10:100
-  register  row_room   address       0
-  register  row_rows   Int as i64    0
+  @0        temporary     Int as i64    8  from Main.ck:15:38
+  @8        temporary     Int as i64    8  from Main.ck:15:26
+  @16       temporary     address       8  from Main.ck:16:53
+  @24       temporary     Int as i64    8  from Main.ck:16:53
+  register  tower_room    address       0
+  register  tower_levels  Int as i64    0
+  register  tower_below   Int as i64    0
 
 calls     728 bytes
 
-  fn row    8 frames of 88    704
+  fn tower  8 frames of 88    704
   fn floor                     24
 ```
 
-`row` recurses up to its bound of 8, so the chain holds 8 frames of 88 bytes, 704, and then one call of `floor`,
+`tower` recurses up to its bound of 8, so the chain holds 8 frames of 88 bytes, 704, and then one call of `floor`,
 24: 728 bytes in all. A lambda that reenters a recursion says so, and its calls count in that recursion's call
 stack.
 

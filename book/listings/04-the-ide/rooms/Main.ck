@@ -6,11 +6,19 @@ record Room { width: u8, depth: u8 }
 // The floor a room covers, in square metres. Two sides of at most 255 cover at most 65025.
 fn floor(room: Room) -> Int = room.width::<Int> * room.depth::<Int>
 
-// Whether `rows` rooms like this one, one under the other, all have a floor. The call comes first, so each room waits for the next.
-fn rec<8> row(room: Room, rows: Int) -> Bool = if rows <= 0 { true } else { row(room, rows - 1) && floor(room) > 0 }
+// The floor space of a tower of `levels` rooms like this one, each level adding its floor to what lies below it.
+// Past a million square metres the count stays where it is, which keeps every sum inside an Int.
+fn rec<8> tower(room: Room, levels: Int) -> Int {
+    if levels <= 0 {
+        0
+    } else {
+        let below: Int = tower(room, levels - 1);
+        if below > 1000000 { below } else { below + floor(room) }
+    }
+}
 
 const hall: Room = Room { width: 2, depth: 5 };
 
-// The hall covers 10 square metres, and so does each room under it.
-// returns: 1
-fn main() -> Int = if row(hall, 3) { 1 } else { 0 }
+// A tower of 3 halls covers 3 * 10 square metres.
+// returns: 30
+fn main() -> Int = tower(hall, 3)
