@@ -1,0 +1,22 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_of_a_long_name_answers_name_too_long";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes a file named longname, 8 bytes, and reads the entries into strings of 4 bytes.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let wrote: Int = match File::write("longname", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut names: List<String<size: 4>, size: 4> = [];
+  let read: Int = match Directory::entries(".", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 };
+  Int::clamp(wrote * 1000 + read)
+}
+
+# expected:
+// The name takes 8 bytes, more than a slot's 4: NameTooLong, and names stays empty.
+returns: 104
+frame fn main at return: names List<String<size: 4> as List<byte, size: 4>, size: 4> @9 (21) = bits @0 0000

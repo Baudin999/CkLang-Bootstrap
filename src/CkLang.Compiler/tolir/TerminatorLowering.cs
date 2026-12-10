@@ -117,7 +117,8 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
     /// address; Linux's read from stdin of at most the count of bytes into the address; clock_gettime of the monotonic
     /// clock into the time at the address; clock_nanosleep on the monotonic clock until the time at the address, with no
     /// remainder to write back; open with the flags and the permissions of what it opens for; pread64 from the file's
-    /// start; write; lseek to the file's end, which answers its bytes; close; and unlink.
+    /// start; write; lseek to the file's end, which answers its bytes, or to a directory's first entry; close; getdents64;
+    /// unlink, mkdir and rmdir.
     /// </summary>
     private static IReadOnlyList<IrOperand> Words(SystemCall call, IReadOnlyList<IrOperand> operands)
     {
@@ -138,6 +139,11 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
             SystemCall.WriteBytes => [FunctionLowering.Constant(IrTarget.WriteCall), operands[0], operands[1], operands[2]],
             SystemCall.MeasureFile => [FunctionLowering.Constant(IrTarget.SeekCall), operands[0], FunctionLowering.Constant(0), FunctionLowering.Constant(IrTarget.SeekFromEnd)],
             SystemCall.Close => [FunctionLowering.Constant(IrTarget.CloseCall), operands[0]],
+            SystemCall.OpenDirectory => Open(operands[0], IrTarget.OpenReadOnly | IrTarget.OpenDirectory),
+            SystemCall.ReadEntries => [FunctionLowering.Constant(IrTarget.EntriesCall), operands[0], operands[1], operands[2]],
+            SystemCall.RewindDirectory => [FunctionLowering.Constant(IrTarget.SeekCall), operands[0], FunctionLowering.Constant(0), FunctionLowering.Constant(IrTarget.SeekFromStart)],
+            SystemCall.MakeDirectory => [FunctionLowering.Constant(IrTarget.MakeDirectoryCall), operands[0], FunctionLowering.Constant(IrTarget.DirectoryMode)],
+            SystemCall.RemoveDirectory => [FunctionLowering.Constant(IrTarget.RemoveDirectoryCall), operands[0]],
             SystemCall.RemoveFile => [FunctionLowering.Constant(IrTarget.UnlinkCall), operands[0]],
             _ => throw new InvalidOperationException($"compiler bug: `{call}` is no call of the kernel"),
         };
@@ -157,6 +163,8 @@ public sealed class TerminatorLowering(FunctionLowering lowering, FloatSelection
         KernelError.NotPermitted => IrTarget.NotPermittedError,
         KernelError.ReadOnly => IrTarget.ReadOnlyError,
         KernelError.Busy => IrTarget.BusyError,
+        KernelError.Exists => IrTarget.ExistsError,
+        KernelError.NotEmpty => IrTarget.NotEmptyError,
         _ => throw new InvalidOperationException($"compiler bug: `{error}` is no failure of the kernel"),
     };
 

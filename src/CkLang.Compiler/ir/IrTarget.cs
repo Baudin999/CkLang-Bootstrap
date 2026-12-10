@@ -65,7 +65,7 @@ public static class IrTarget
     /// <summary>The file descriptor of stdin, which the Floor leaf `stdin` reads from.</summary>
     public const int StandardInput = 0;
 
-    /// <summary>The numbers of Linux's open, close, pread64, lseek and unlink, which the file leaves make.</summary>
+    /// <summary>The numbers of Linux's open, close, pread64, lseek, getdents64, unlink, mkdir and rmdir, which the file leaves make.</summary>
     public const int OpenCall = 2;
 
     public const int CloseCall = 3;
@@ -74,7 +74,13 @@ public static class IrTarget
 
     public const int SeekCall = 8;
 
+    public const int EntriesCall = 217;
+
     public const int UnlinkCall = 87;
+
+    public const int MakeDirectoryCall = 83;
+
+    public const int RemoveDirectoryCall = 84;
 
     /// <summary>The flags of an open: to read, to write, to create a missing file, to empty one, to append, and to close on exec.</summary>
     public const int OpenReadOnly = 0;
@@ -87,12 +93,21 @@ public static class IrTarget
 
     public const int OpenAppend = 0x400;
 
+    public const int OpenDirectory = 0x10000;
+
     public const int OpenCloseOnExec = 0x80000;
 
-    /// <summary>The permissions a file a leaf creates asks for, read and write for all; the process's umask takes away what it masks.</summary>
+    /// <summary>
+    /// The permissions a file a leaf creates asks for, read and write for all, and a directory, read, write and search for
+    /// all; the process's umask takes away what it masks.
+    /// </summary>
     public const int FileMode = 0x1B6;
 
-    /// <summary>Linux's SEEK_END, which has lseek answer the bytes of the file.</summary>
+    public const int DirectoryMode = 0x1FF;
+
+    /// <summary>Linux's SEEK_SET, which moves to an offset from the start, and SEEK_END, which has lseek answer the bytes of the file.</summary>
+    public const int SeekFromStart = 0;
+
     public const int SeekFromEnd = 2;
 
     /// <summary>
@@ -115,6 +130,10 @@ public static class IrTarget
     public const int ReadOnlyError = 30;
 
     public const int BusyError = 16;
+
+    public const int ExistsError = 17;
+
+    public const int NotEmptyError = 39;
 
     /// <summary>The file descriptor of stdout, which the Floor leaf `stdout` writes to.</summary>
     public const int StandardOutput = 1;

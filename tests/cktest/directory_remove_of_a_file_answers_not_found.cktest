@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_remove_of_a_file_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes note.txt, then removes it as a directory.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let removed: Int = match Directory::remove("note.txt") { | Unit => 0 | NotFound => 1 | NoAccess => 2 | NotEmpty => 3 };
+  Int::clamp(wrote * 10 + removed)
+}
+
+# expected:
+// A file is no directory: NotFound.
+returns: 1

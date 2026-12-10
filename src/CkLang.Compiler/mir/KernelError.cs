@@ -26,4 +26,10 @@ public enum KernelError
 
     /// <summary>EBUSY: the directory is in use, as a mount point is.</summary>
     Busy,
+
+    /// <summary>EEXIST: something is at the path already.</summary>
+    Exists,
+
+    /// <summary>ENOTEMPTY: the directory holds entries.</summary>
+    NotEmpty,
 }

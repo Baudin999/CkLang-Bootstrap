@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_remove_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Removes /proc/sys, which no program may remove.
+fn main() effect Directory -> Int {
+  match Directory::remove("/proc/sys") { | Unit => 0 | NotFound => 1 | NoAccess => 2 | NotEmpty => 3 }
+}
+
+# expected:
+// The kernel refuses the program the directory: NoAccess.
+returns: 2

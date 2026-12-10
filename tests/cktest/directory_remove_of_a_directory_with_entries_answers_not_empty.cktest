@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_remove_of_a_directory_with_entries_answers_not_empty";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes box, writes box/one, then removes box.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let made: Int = match Directory::make("box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 };
+  let wrote: Int = match File::write("box/one", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let removed: Int = match Directory::remove("box") { | Unit => 0 | NotFound => 1 | NoAccess => 2 | NotEmpty => 3 };
+  Int::clamp(made * 100 + wrote * 10 + removed)
+}
+
+# expected:
+// box holds one: NotEmpty.
+returns: 3

@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the entries of /root, which only root may read.
+fn main() effect Directory -> Int {
+  let mut names: List<String<size: 8>, size: 4> = [];
+  match Directory::entries("/root", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 }
+}
+
+# expected:
+// The kernel refuses the program the directory: NoAccess.
+returns: 102

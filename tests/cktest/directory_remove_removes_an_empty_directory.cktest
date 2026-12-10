@@ -1,0 +1,20 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_remove_removes_an_empty_directory";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes box, removes it, then removes it again.
+fn main() effect Directory -> Int {
+  let made: Int = match Directory::make("box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 };
+  let removed: Int = match Directory::remove("box") { | Unit => 0 | NotFound => 1 | NoAccess => 2 | NotEmpty => 3 };
+  let again: Int = match Directory::remove("box") { | Unit => 0 | NotFound => 1 | NoAccess => 2 | NotEmpty => 3 };
+  Int::clamp(made * 100 + removed * 10 + again)
+}
+
+# expected:
+// The make and the first remove answer Unit, and the second NotFound, as nothing is at the path any more.
+returns: 1

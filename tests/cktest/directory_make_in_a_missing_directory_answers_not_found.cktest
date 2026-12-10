@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_make_in_a_missing_directory_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes missing/box, though no directory missing is in the run's directory.
+fn main() effect Directory -> Int {
+  match Directory::make("missing/box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 }
+}
+
+# expected:
+// No directory to make it in: NotFound.
+returns: 2

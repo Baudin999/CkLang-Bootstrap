@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_of_more_entries_than_slots_answers_too_many";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes three files in the run's directory and reads its entries into a list of 2 slots.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let a: Int = match File::write("a", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let b: Int = match File::write("b", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let c: Int = match File::write("c", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut names: List<String<size: 8>, size: 2> = [];
+  let read: Int = match Directory::entries(".", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 };
+  Int::clamp((a + b + c) * 1000 + read)
+}
+
+# expected:
+// Three entries outnumber the 2 slots: TooMany, and names stays empty.
+returns: 103
+frame fn main at return: names List<String<size: 8> as List<byte, size: 8>, size: 2> @9 (19) = bits @0 00

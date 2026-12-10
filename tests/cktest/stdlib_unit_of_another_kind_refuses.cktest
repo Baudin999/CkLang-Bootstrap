@@ -94,6 +94,11 @@ mod Files
 
 // This test's stdlib core lacks what a file is built on: the unit is empty.
 
+# page: /stdlib/Directories.ckh
+mod Directories
+
+// This test's stdlib core lacks what a directory is built on: the unit is empty.
+
 # page: /stdlib/LinuxDisk.ckh
 mod LinuxDisk
 

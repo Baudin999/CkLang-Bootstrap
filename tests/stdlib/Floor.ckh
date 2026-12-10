@@ -142,12 +142,19 @@ fn sleepUntil(at: Timespec) -> Unit
 // slots past them and answers how many it wrote, or `FileTooLarge` and writes nothing when the file holds more bytes than
 // `into` has slots. `writeFile` writes the bytes before the first empty slot of `bytes` as the whole file, which it
 // creates or replaces, and `appendFile` after the file's bytes, which it creates when it is missing. `fileSize`
-// answers the file's bytes, and `removeFile` removes it. A leaf that writes its list takes it mut. ──
+// answers the file's bytes, and `removeFile` removes it. `directoryEntries` writes the name of each entry of the
+// directory but `.` and `..` into a slot of `into`, in the order Linux lists them, empties the slots past them and
+// answers how many it wrote, or writes nothing and answers `TooMany` when they outnumber the slots, or `NameTooLong` when
+// a name has more bytes than a slot's string. `makeDirectory` makes a directory, and `removeDirectory` removes one that
+// holds no entry. A leaf that writes its list takes it mut. ──
 fn readFile(path: List<byte, size: p>, mut into: List<byte, size: n>) -> Int or NotFound or NoAccess or FileTooLarge
 fn writeFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
 fn appendFile(path: List<byte, size: p>, bytes: List<byte, size: n>) -> Unit or NotFound or NoAccess
 fn fileSize(path: List<byte, size: p>) -> Int or NotFound or NoAccess
 fn removeFile(path: List<byte, size: p>) -> Unit or NotFound or NoAccess
+fn directoryEntries(path: List<byte, size: p>, mut into: List<List<byte, size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong
+fn makeDirectory(path: List<byte, size: p>) -> Unit or Exists or NotFound or NoAccess
+fn removeDirectory(path: List<byte, size: p>) -> Unit or NotFound or NoAccess or NotEmpty
 
 // ── Assert — the condition `Assert::that` holds, over a Bool. A condition that
 // fails logs and crashes the program, which nothing traps; one that holds does

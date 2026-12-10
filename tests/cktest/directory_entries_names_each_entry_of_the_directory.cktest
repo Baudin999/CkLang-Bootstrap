@@ -1,0 +1,24 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_names_each_entry_of_the_directory";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes box, writes box/one in it, and reads box's entries.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let made: Int = match Directory::make("box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 };
+  let wrote: Int = match File::write("box/one", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut names: List<String<size: 8>, size: 4> = [];
+  let read: Int = match Directory::entries("box", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 };
+  Int::clamp(made * 1000 + wrote * 100 + read)
+}
+
+# expected:
+// The make and the write answer Unit, and the entries 1, the one name `one`: `.` and `..` are left out.
+returns: 1
+// names holds the one name in its first slot, a string of 8 bytes laid out from @1: its bits, then its bytes.
+frame fn main at return: names List<String<size: 8> as List<byte, size: 8>, size: 4> @9 (37) = bits @0 1000, bits @1 11100000, bytes @2 "one"

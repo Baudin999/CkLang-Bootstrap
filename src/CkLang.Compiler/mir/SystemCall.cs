@@ -60,4 +60,22 @@ public enum SystemCall
 
     /// <summary>Removes the file at the path, its one operand.</summary>
     RemoveFile,
+
+    /// <summary>Opens the directory at the path, its one operand, to read its entries, and answers its descriptor.</summary>
+    OpenDirectory,
+
+    /// <summary>
+    /// Reads the next entries of the directory of the descriptor, its first operand, into the address, its second, at
+    /// most the count of bytes, its third, as Linux lays them out, and answers the bytes it wrote; 0 once none is left.
+    /// </summary>
+    ReadEntries,
+
+    /// <summary>Moves the descriptor of a directory, its one operand, back to its first entry.</summary>
+    RewindDirectory,
+
+    /// <summary>Makes a directory at the path, its one operand.</summary>
+    MakeDirectory,
+
+    /// <summary>Removes the directory at the path, its one operand, which holds no entry.</summary>
+    RemoveDirectory,
 }

@@ -15,4 +15,4 @@ fn main() effect File -> Int = match File::size("note.txt") { | n: Int => n | No
 # expected:
 // The call is a call of the provider's function, which the program holds, and main's row is clean.
 check clean
-memory fn LinuxDisk::size
+memory fn LinuxDisk::File::size

@@ -1,0 +1,17 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_make_the_kernel_refuses_answers_no_access";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes /sys/box: the kernel lets no program make a directory in /sys.
+fn main() effect Directory -> Int {
+  match Directory::make("/sys/box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 }
+}
+
+# expected:
+// The kernel refuses the program the path: NoAccess.
+returns: 3

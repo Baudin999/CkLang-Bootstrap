@@ -1,0 +1,19 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_make_of_a_path_taken_answers_exists";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Makes box twice.
+fn main() effect Directory -> Int {
+  let first: Int = match Directory::make("box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 };
+  let second: Int = match Directory::make("box") { | Unit => 0 | Exists => 1 | NotFound => 2 | NoAccess => 3 };
+  Int::clamp(first * 10 + second)
+}
+
+# expected:
+// The first make answers Unit, the second Exists.
+returns: 1

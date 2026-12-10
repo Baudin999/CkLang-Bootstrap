@@ -1,0 +1,29 @@
+// Directories.ckh — the effect a program keeps directories with, and the errors its operations answer beside
+// `NotFound` and `NoAccess`, which Files.ckh declares. A path is a `String`, and each operation works on the whole
+// directory it names, as File's do on a file. Only a function whose row names `Directory` calls it. Its provider is
+// LinuxDisk.ck.
+//
+// `entries(path, into)` writes the name of each entry of the directory, `.` and `..` left out, into the first slots of
+// `into`, empties the slots past them, and answers how many it wrote. More entries than `into` has slots answers
+// `TooMany`, and a name longer than a slot's string answers `NameTooLong`; either writes nothing. `make(path)` makes the
+// directory; `NotFound` is no directory to make it in. `remove(path)` removes the directory once it holds no entry.
+
+mod Directories
+
+effect Directory {
+   fn entries(path: String, mut into: List<String<size: m>, size: n>) -> Int or NotFound or NoAccess or TooMany or NameTooLong
+   fn make(path: String) -> Unit or Exists or NotFound or NoAccess
+   fn remove(path: String) -> Unit or NotFound or NoAccess or NotEmpty
+}
+
+// What `make` answers when something is at its path already.
+record Exists
+
+// What `remove` answers when the directory holds entries.
+record NotEmpty
+
+// What `entries` answers when the directory holds `entries`, more than its list has slots.
+record TooMany { entries: Int }
+
+// What `entries` answers when an entry's name takes `bytes`, more than the string a slot of its list holds.
+record NameTooLong { bytes: Int }

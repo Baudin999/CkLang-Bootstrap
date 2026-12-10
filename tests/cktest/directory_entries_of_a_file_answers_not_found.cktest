@@ -1,0 +1,21 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_of_a_file_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Writes note.txt and reads its entries.
+fn main() effect File, Directory -> Int {
+  let bytes: List<byte, size: 8> = "hi";
+  let wrote: Int = match File::write("note.txt", bytes) { | Unit => 0 | NotFound => 1 | NoAccess => 2 };
+  let mut names: List<String<size: 8>, size: 4> = [];
+  let read: Int = match Directory::entries("note.txt", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 };
+  Int::clamp(wrote * 1000 + read)
+}
+
+# expected:
+// A file is no directory: NotFound.
+returns: 101

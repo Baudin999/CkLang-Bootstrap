@@ -1,0 +1,18 @@
+# page: /project.ck
+mod Project
+
+const name: String = "directory_entries_of_a_missing_directory_answers_not_found";
+const deps: List<String> = [];
+
+# page: /Main.ck
+mod Main
+
+// Reads the entries of box, which nothing made.
+fn main() effect Directory -> Int {
+  let mut names: List<String<size: 8>, size: 4> = [];
+  match Directory::entries("box", names) { | k: Int => k | NotFound => 101 | NoAccess => 102 | TooMany => 103 | NameTooLong => 104 }
+}
+
+# expected:
+// Nothing is at the path: NotFound.
+returns: 101

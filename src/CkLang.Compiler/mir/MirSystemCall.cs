@@ -4,7 +4,8 @@ namespace CkLang.Compiler.Mir;
 /// One call of the kernel for a Floor leaf, <see cref="Call"/>, on <see cref="Operands"/>, which writes the word the
 /// kernel answers into <see cref="Destination"/>, when it has one, then goes on at <see cref="Return"/>. It writes no
 /// other local of the function, and the function's locals keep their values across it; <see cref="SystemCall.ReadClock"/>,
-/// <see cref="SystemCall.ReadStandardInput"/> and <see cref="SystemCall.ReadFromStart"/> write memory too, through the
+/// <see cref="SystemCall.ReadStandardInput"/>, <see cref="SystemCall.ReadFromStart"/> and
+/// <see cref="SystemCall.ReadEntries"/> write memory too, through the
 /// address they are given. A call with <see cref="Failed"/> tests the kernel's answer: it goes on from each failure of
 /// <see cref="Failures"/> at a block of its own, and from any other at <see cref="Failed"/>, and writes its destination
 /// only when it answers no failure. A call without tests none, as a write to stdout.
@@ -18,7 +19,7 @@ public sealed record MirSystemCall(SystemCall Call, IReadOnlyList<MirOperand> Op
     public MirBlockId? Failed { get; init; }
 
     /// <summary>Whether the call writes the bytes at an address among its operands.</summary>
-    public bool WritesMemory => Call is SystemCall.ReadClock or SystemCall.ReadStandardInput or SystemCall.ReadFromStart;
+    public bool WritesMemory => Call is SystemCall.ReadClock or SystemCall.ReadStandardInput or SystemCall.ReadFromStart or SystemCall.ReadEntries;
 
     public override MirLocal? Written => Destination;
 

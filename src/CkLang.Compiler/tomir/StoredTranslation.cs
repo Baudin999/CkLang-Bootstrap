@@ -18,7 +18,7 @@ public sealed class StoredTranslation : IStoredTranslation
     {
         Frame = frame;
         Lists = new ListTranslation(this);
-        Files = new FileTranslation(this, Lists);
+        Disk = new DiskTranslation(this, Lists);
         Records = new RecordTranslation(this);
         Data = new DataTranslation(this);
     }
@@ -29,7 +29,7 @@ public sealed class StoredTranslation : IStoredTranslation
 
     public ListTranslation Lists { get; }
 
-    public FileTranslation Files { get; }
+    public DiskTranslation Disk { get; }
 
     public RecordTranslation Records { get; }
 
