@@ -290,7 +290,7 @@ every sum in the loop.
 An index may also be bounded by its bits, with no test at all. `key & 15` keeps the low 4 bits of a key, and
 `key >> 60` its top 4, the sign among them:
 
-```ck 14-proofs-and-bounds/buckets/Main.ck
+```ck 15-proofs-and-bounds/buckets/Main.ck
 mod Main
 
 // The level in the slot a key's low 4 bits pick. `& 15` keeps only those bits, so the slot lies in 0 to 15.
@@ -308,7 +308,7 @@ fn main() -> Int {
 }
 ```
 
-```output 14-proofs-and-bounds/buckets flow
+```output 15-proofs-and-bounds/buckets flow
 low 4:62 levels[key & 15] inside 16  proven: the index lies in 0 to 15 by the constant 15
 top 7:62 levels[(key >> 60) + 8] inside 16  proven: the index lies in 0 to 15 by the constant 60
 top 7:69 (key >> 60) + 8 fits -9223372036854775808 to 9223372036854775807  proven: the value lies in 0 to 15 by the constant 60
