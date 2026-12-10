@@ -12,7 +12,7 @@ namespace CkLang.Compiler.Proofs;
 /// any other place holds what its type holds, as <see cref="FieldMemory"/> keeps them. A Bool local may also say
 /// something of other locals on each of its values, which holds once a test or a check leaves it one value, as
 /// <see cref="Implications"/> keeps it. Against the head of each loop the point lies in, it also knows the
-/// <see cref="Drift"/> of each local the pass wrote so far: a local not named there holds its own value at the head.
+/// <see cref="Drift"/> of each local the pass wrote so far, as <see cref="LoopMoves"/> keeps them.
 /// An integer local may hold another's value moved by a constant, as <see cref="Offsets"/> keeps it, so a test of the
 /// one narrows the other.
 /// What it knows of the locals it keeps in maps that never change, which a write replaces, so a copy shares them and a
@@ -27,17 +27,17 @@ public sealed class Facts : IMirOperandVisitor<Known>
     private readonly Implications _implications;
     private readonly Dictionary<MirLocal, SourceId> _counts;
     private LocalMap<Known> _known;
-    private Loop[] _loops;
+    private LoopMoves _moves;
     private Offsets _offsets;
 
-    private Facts(MirFunction function, TypeTable types, Constants constants, LocalMap<Known> known, Loop[] loops, FieldMemory fields,
+    private Facts(MirFunction function, TypeTable types, Constants constants, LocalMap<Known> known, LoopMoves moves, FieldMemory fields,
         Implications implications, Offsets offsets, Dictionary<MirLocal, SourceId> counts)
     {
         _function = function;
         _types = types;
         _constants = constants;
         _known = known;
-        _loops = loops;
+        _moves = moves;
         _fields = fields;
         _implications = implications;
         _offsets = offsets;
@@ -50,7 +50,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// lies in no loop.
     /// </summary>
     public static Facts Entry(MirFunction function, TypeTable types, Constants constants) =>
-        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), [], FieldMemory.Entry(function, types), Implications.None, Offsets.None,
+        new(function, types, constants, LocalMap<Known>.Empty(function.Locals.Count), LoopMoves.Entry(function), FieldMemory.Entry(function, types), Implications.None, Offsets.None,
             CountsOf(function));
 
     /// <summary>The source whose count each local keeps, by the first write of it in block order that a counted leaf makes.</summary>
@@ -72,7 +72,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     }
 
     /// <summary>These facts, to change apart from these: what neither changes stays shared.</summary>
-    public Facts Copy() => new(_function, _types, _constants, _known, _loops, _fields.Copy(), _implications.Copy(), _offsets, _counts);
+    public Facts Copy() => new(_function, _types, _constants, _known, _moves, _fields.Copy(), _implications.Copy(), _offsets, _counts);
 
     /// <summary>The capacity of the list <paramref name="list"/>, which an index or a length step names.</summary>
     public int Capacity(TypeId list) => _types.List(list).Capacity;
@@ -129,18 +129,10 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// What <paramref name="local"/> holds against the head of the loop at <paramref name="head"/>, or null when that is
     /// not known. The point lies in that loop.
     /// </summary>
-    public Drift? Since(MirBlockId head, MirLocal local)
-    {
-        if (Pass(head).At(local) is not { } against)
-        {
-            return Drift.Still(local);
-        }
-
-        return against.Drift;
-    }
+    public Drift? Since(MirBlockId head, MirLocal local) => _moves.Since(head, local);
 
     /// <summary>The locals the pass of the loop at <paramref name="head"/> wrote before this point, in the order it first wrote each.</summary>
-    public IEnumerable<MirLocal> Written(MirBlockId head) => Pass(head).Named;
+    public IEnumerable<MirLocal> Written(MirBlockId head) => _moves.LocalsWritten(head);
 
     /// <summary>
     /// <paramref name="local"/> written with <paramref name="value"/>, or by a call when it is null: what was known of
@@ -176,15 +168,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
             known = known.Meet(Of(same));
         }
 
-        var loops = new Loop[_loops.Length];
-        for (var index = 0; index < _loops.Length; index++)
-        {
-            var loop = _loops[index];
-            var drift = value?.Accept(new RvalueDrift(this, loop.Head));
-            loops[index] = loop with { Written = loop.Written.With(local, new Against(drift)) };
-        }
-
-        _loops = loops;
+        _moves = _moves.Written(local, head => value?.Accept(new RvalueDrift(this, head)));
         _known = _known.With(local, known);
         _offsets = _offsets.Written(local, offset);
         Imply(local, implied);
@@ -368,24 +352,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Facts Join(Facts other)
     {
         var known = _known.Merged(other._known, local => Of(local).Join(other.Of(local)));
-        var both = new List<Loop>();
-        foreach (var loop in _loops)
-        {
-            if (other.PassOrNull(loop.Head) is not { } theirs)
-            {
-                continue;
-            }
-
-            var written = loop.Written.Merged(theirs, local => new Against(JoinedSince(loop.Head, local, other)));
-            both.Add(loop with { Written = written });
-        }
-
-        Loop[] loops = [.. both];
+        var moves = _moves.Join(other._moves);
         var fields = _fields.Join(other._fields);
         var offsets = _offsets.Join(other._offsets);
-        var bare = new Facts(_function, _types, _constants, known, loops, fields, Implications.None, offsets, _counts);
+        var bare = new Facts(_function, _types, _constants, known, moves, fields, Implications.None, offsets, _counts);
         var implications = _implications.Join(this, other._implications, other, bare);
-        return new Facts(_function, _types, _constants, known, loops, fields, implications, offsets, _counts);
+        return new Facts(_function, _types, _constants, known, moves, fields, implications, offsets, _counts);
     }
 
     /// <summary>
@@ -395,7 +367,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Facts Meet(Facts other)
     {
         var known = _known.Merged(other._known, local => Of(local).Meet(other.Of(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Meet(other._fields), _implications.Copy(), _offsets, _counts);
+        return new(_function, _types, _constants, known, _moves, _fields.Meet(other._fields), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>
@@ -405,14 +377,14 @@ public sealed class Facts : IMirOperandVisitor<Known>
     public Facts Widened(Facts before)
     {
         var known = _known.Merged(before._known, local => Of(local).Widened(before.Of(local), Declared(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Widened(before._fields), _implications.Copy(), _offsets, _counts);
+        return new(_function, _types, _constants, known, _moves, _fields.Widened(before._fields), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>These facts, each local's values met with what <paramref name="bound"/> says of it, when it says anything.</summary>
     public Facts Bounded(Func<MirLocal, Known?> bound)
     {
         var known = LocalMap<Known>.Of(_function.Locals.Count, local => Bound(local, bound(local)));
-        return new(_function, _types, _constants, known, _loops, _fields.Copy(), _implications.Copy(), _offsets, _counts);
+        return new(_function, _types, _constants, known, _moves, _fields.Copy(), _implications.Copy(), _offsets, _counts);
     }
 
     /// <summary>
@@ -423,21 +395,8 @@ public sealed class Facts : IMirOperandVisitor<Known>
     /// </summary>
     public Facts Started(MirBlockId head, Facts entering, Func<MirLocal, Drift, Drift?> carried)
     {
-        var count = _function.Locals.Count;
-        var loops = new List<Loop>();
-        foreach (var outer in entering._loops)
-        {
-            if (outer.Head == head)
-            {
-                continue;
-            }
-
-            var written = LocalMap<Against>.Of(count, local => Carried(entering, outer.Head, local, carried));
-            loops.Add(new(outer.Head, written));
-        }
-
-        loops.Add(new(head, LocalMap<Against>.Empty(count)));
-        return new(_function, _types, _constants, _known, [.. loops], _fields.Copy(), Implications.None, _offsets, _counts);
+        var moves = entering._moves.Started(head, carried);
+        return new(_function, _types, _constants, _known, moves, _fields.Copy(), Implications.None, _offsets, _counts);
     }
 
     /// <summary>
@@ -461,42 +420,12 @@ public sealed class Facts : IMirOperandVisitor<Known>
             return false;
         }
 
-        if (_loops.Length != other._loops.Length)
-        {
-            return false;
-        }
-
-        foreach (var loop in _loops)
-        {
-            if (other.PassOrNull(loop.Head) is not { } theirs)
-            {
-                return false;
-            }
-
-            if (!loop.Written.Agrees(theirs, local => SameMove(Since(loop.Head, local), other.Since(loop.Head, local))))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return _moves.Same(other._moves);
     }
 
     /// <summary>These facts, every value and every move known for no reason, and no Bool carrying an implication, which the rounds find again.</summary>
-    public Facts Unreasoned
-    {
-        get
-        {
-            var loops = new Loop[_loops.Length];
-            for (var index = 0; index < _loops.Length; index++)
-            {
-                var loop = _loops[index];
-                loops[index] = loop with { Written = loop.Written.Mapped(UnreasonedMove) };
-            }
-
-            return new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), loops, _fields.Unreasoned, Implications.None, _offsets, _counts);
-        }
-    }
+    public Facts Unreasoned =>
+        new(_function, _types, _constants, _known.Mapped(known => known.Unreasoned), _moves.Unreasoned, _fields.Unreasoned, Implications.None, _offsets, _counts);
 
     /// <summary>Whether these facts are <see cref="Same"/> as <paramref name="other"/>, and every value and move for the same reasons.</summary>
     public bool Explained(Facts other)
@@ -516,16 +445,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
             return false;
         }
 
-        foreach (var loop in _loops)
-        {
-            var theirs = other.Pass(loop.Head);
-            if (!loop.Written.Agrees(theirs, local => MovedForSameReasons(Since(loop.Head, local), other.Since(loop.Head, local))))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return _moves.Explained(other._moves);
     }
 
     /// <summary>
@@ -555,48 +475,7 @@ public sealed class Facts : IMirOperandVisitor<Known>
             return false;
         }
 
-        if (_loops.Length != other._loops.Length)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < _loops.Length; index++)
-        {
-            var mine = _loops[index];
-            var theirs = other._loops[index];
-            if (mine.Head != theirs.Head)
-            {
-                return false;
-            }
-
-            if (!mine.Written.Identical(theirs.Written, IdenticalAgainst))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>What a local holds against the head of the loop at <paramref name="head"/> on either path, here or at <paramref name="other"/>.</summary>
-    private Drift? JoinedSince(MirBlockId head, MirLocal local, Facts other)
-    {
-        if (Since(head, local) is not { } mine)
-        {
-            return null;
-        }
-
-        if (other.Since(head, local) is not { } theirs)
-        {
-            return null;
-        }
-
-        if (mine.From != theirs.From)
-        {
-            return null;
-        }
-
-        return new Drift(mine.From, mine.By.Join(theirs.By));
+        return _moves.Identical(other._moves);
     }
 
     /// <summary>What <paramref name="local"/> holds, met with <paramref name="bound"/> when there is one.</summary>
@@ -609,110 +488,4 @@ public sealed class Facts : IMirOperandVisitor<Known>
 
         return Of(local).Meet(bound);
     }
-
-    /// <summary>
-    /// What <paramref name="local"/> holds against the head <paramref name="outer"/> where a pass of an inner loop starts:
-    /// what <paramref name="carried"/> answers of what it held there in <paramref name="entering"/>, or nothing known;
-    /// null when that is its own value, unmoved, as a local the pass never wrote holds.
-    /// </summary>
-    private static Against? Carried(Facts entering, MirBlockId outer, MirLocal local, Func<MirLocal, Drift, Drift?> carried)
-    {
-        Drift? drift = null;
-        if (entering.Since(outer, local) is { } since)
-        {
-            drift = carried(local, since);
-        }
-
-        if (drift is not null && drift.StillOf(local))
-        {
-            return null;
-        }
-
-        return new Against(drift);
-    }
-
-    /// <summary>Whether two locals hold the same against a loop's head, whatever reasons bound the moves.</summary>
-    private static bool SameMove(Drift? mine, Drift? theirs)
-    {
-        if (mine is null)
-        {
-            return theirs is null;
-        }
-
-        if (theirs is null)
-        {
-            return false;
-        }
-
-        return mine.From == theirs.From && mine.By.Range == theirs.By.Range;
-    }
-
-    /// <summary>Whether a known move <paramref name="mine"/> is known at <paramref name="theirs"/> for the same reasons.</summary>
-    private static bool MovedForSameReasons(Drift? mine, Drift? theirs)
-    {
-        if (mine is null)
-        {
-            return true;
-        }
-
-        return theirs is not null && mine.By.Same(theirs.By);
-    }
-
-    /// <summary>
-    /// Whether two locals hold the same against a loop's head, the move <see cref="Known.Identical(Known)"/> in both.
-    /// </summary>
-    private static bool IdenticalAgainst(Against mine, Against theirs)
-    {
-        if (mine.Drift is not { } drift)
-        {
-            return theirs.Drift is null;
-        }
-
-        if (theirs.Drift is not { } other)
-        {
-            return false;
-        }
-
-        if (drift.From != other.From)
-        {
-            return false;
-        }
-
-        return drift.By.Identical(other.By);
-    }
-
-    /// <summary>A move known for no reason.</summary>
-    private static Against UnreasonedMove(Against against)
-    {
-        if (against.Drift is not { } moved)
-        {
-            return against;
-        }
-
-        return new(moved with { By = moved.By.Unreasoned });
-    }
-
-    /// <summary>What the pass of the loop at <paramref name="head"/> wrote before this point, which lies in that loop.</summary>
-    private LocalMap<Against> Pass(MirBlockId head) =>
-        PassOrNull(head) ?? throw new InvalidOperationException($"compiler bug: {_function.Name.Label} asks of loop {head.Index}, which the point lies outside");
-
-    /// <summary>What the pass of the loop at <paramref name="head"/> wrote before this point, or null when the point lies outside that loop.</summary>
-    private LocalMap<Against>? PassOrNull(MirBlockId head)
-    {
-        foreach (var loop in _loops)
-        {
-            if (loop.Head == head)
-            {
-                return loop.Written;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>A loop the point lies in, by its head, and what each local its pass wrote so far holds against the head.</summary>
-    private sealed record Loop(MirBlockId Head, LocalMap<Against> Written);
-
-    /// <summary>What a local the pass wrote holds against the loop's head, or null when that is not known.</summary>
-    private sealed record Against(Drift? Drift);
 }
