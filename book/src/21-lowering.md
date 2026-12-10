@@ -228,7 +228,7 @@ because each is called once in the whole program. A pass after it cuts the progr
 still reaches, so `rise` and `double` leave the binary, and the verb says so when you ask for one:
 
 ```output 21-lowering/inlined.cktest assembly rise
-ckc: error[E0981]: the binary of inlined holds no code for `rise`: it is inlined into its callers, no run from main reaches it, or the project does not declare it
+ckc: error[E0981]: inlined: the binary holds no code for `rise`: it is inlined into its callers, no run reaches it, or the project does not declare it
 ```
 
 What is left is `main` alone:
